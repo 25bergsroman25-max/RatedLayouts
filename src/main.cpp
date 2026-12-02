@@ -24,21 +24,18 @@ using namespace geode::prelude;
 using namespace rl;
 using namespace std::literals::string_view_literals;
 
-// TODO: Check on random performance issues
-// TODO: Check on hangs when closing game
+static constexpr std::string_view OldSavedValuesToRemove[]{
+    "isClassicMod",
+    "isClassicAdmin",
+    "isLeaderboardMod",
+    "isLeaderboardAdmin",
+    "isPlatMod",
+    "isPlatAdmin",
+    "isOwner",
+    "isDeveloper",
+    "argon_token"
+};
 
-static constexpr std::string_view OldSavedValuesToRemove[]{"isClassicMod",
-                                                           "isClassicAdmin",
-                                                           "isLeaderboardMod",
-                                                           "isLeaderboardAdmin",
-                                                           "isPlatMod",
-                                                           "isPlatAdmin",
-                                                           "isOwner",
-                                                           "isDeveloper",
-                                                           //"masterKey",
-                                                           "argon_token"};
-
-// Clear settings that are now unused.
 static void removeOldSavedValues() {
     matjson::Value& values = Mod::get()->getSaveContainer();
     for (std::string_view saved : OldSavedValuesToRemove) {
@@ -48,7 +45,6 @@ static void removeOldSavedValues() {
 
 $on_mod(Loaded) {
     RLArgon::authorize(true);
-    // Other initialization
     rl::CachedSettings_init();
     rl::RLData_init();
 
@@ -56,7 +52,6 @@ $on_mod(Loaded) {
     userScore->m_accountID = GJAccountManager::get()->m_accountID;
     if (userScore->m_modBadge != 0) {
         log::debug("User has mod badge: {}", userScore->m_modBadge);
-        // TODO: Change this?
         Mod::get()->setSettingValue<bool>("disableRLReq", true);
         CachedSettings::get()->disableRLReq = true;
         CachedSettings::get()->isUserGDMod = true;
@@ -64,19 +59,14 @@ $on_mod(Loaded) {
         log::debug("User does not have a mod badge");
     }
 
-    // disable rl req if is a gdps
     if (rl::isGDPS()) {
         log::debug("Running on GDPS, disabling Rated Layouts requests");
         Mod::get()->setSettingValue<bool>("disableRLReq", true);
         CachedSettings::get()->disableRLReq = true;
     }
 
-    // Set up badgify/badgified if the mod and repo are available.
     rl::Badges_init();
-    // Prefetch shop items.
     rl::ShopLayer_init();
-    // Clear old/unused settings from the config.
-    // TODO: Remove in update v1.0.17?
     removeOldSavedValues();
 }
 
@@ -112,7 +102,7 @@ class $modify(RLSupportLayer, SupportLayer) {
             m_fields->m_argonMenu = argonMenu;
             argonMenu->setPosition({0, 0});
             m_listLayer->addChild(argonMenu, 10);
-            // show the argon button for user with a role
+
             auto keyBtnSpr =
                 ButtonSprite::create("Key", 25, true, "bigFont.fnt", "GJ_button_04.png", 25.f, 1.f);
             auto keyBtn = CCMenuItemSpriteExtra::create(
@@ -151,7 +141,6 @@ class $modify(RLSupportLayer, SupportLayer) {
             }
         });
     }
-
     void onImportKey(CCObject* sender) {
         m_uploadPopup = UploadActionPopup::create(nullptr, "Importing key...");
         m_uploadPopup->show();
@@ -160,7 +149,9 @@ class $modify(RLSupportLayer, SupportLayer) {
         Ref<UploadActionPopup> popupRef = m_uploadPopup;
         async::spawn([weak, popupRef]() -> arc::Future<> {
             utils::file::FilePickOptions options;
+            #ifndef GEODE_IS_ANDROID
             options.filters.push_back({"Private Key", {"*.ppk", "*.pem"}});
+            #endif
             auto result = co_await utils::file::pick(utils::file::PickMode::OpenFile, options);
 
             auto failMessage = [&](gd::string message) {
@@ -180,8 +171,9 @@ class $modify(RLSupportLayer, SupportLayer) {
                 co_return;
             }
 
+            // В Geode v6 path имеет тип asp::fs::path и передаётся напрямую в readString
             auto path = *maybePath;
-            auto textRes = utils::file::readString(utils::string::pathToString(path));
+            auto textRes = utils::file::readString(path);
             if (!textRes) {
                 failMessage("Failed to read key file");
                 co_return;
@@ -193,9 +185,12 @@ class $modify(RLSupportLayer, SupportLayer) {
                 co_return;
             }
 
+            std::string fileName = path.filename().string();
+            if (fileName.empty()) fileName = "private.pem";
+
             geode::ByteVector keyBytes(key.begin(), key.end());
             web::MultipartForm form;
-            form.file("privateKey", keyBytes, path.filename().string(), "application/octet-stream");
+            form.file("privateKey", keyBytes, fileName, "application/octet-stream");
 
             auto postReq = web::WebRequest();
             postReq.bodyMultipart(form);
@@ -239,8 +234,7 @@ class $modify(RLSupportLayer, SupportLayer) {
         });
     }
 
-    // TODO: Handle cases if someone DOES get mod fsr?
-    void onRequestAccess(CCObject* sender) {  // i assume that no one will ever get gd mod xddd
+    void onRequestAccess(CCObject* sender) {
         if (CachedSettings::get()->disableRLReq) {
             SupportLayer::onRequestAccess(sender);
             return;
@@ -260,7 +254,6 @@ class $modify(RLSupportLayer, SupportLayer) {
         Ref<RLSupportLayer> self = this;
         Ref<UploadActionPopup> popupRef = m_uploadPopup;
 
-        // json body
         const int accountId = GJAccountManager::get()->m_accountID;
         matjson::Value jsonBody = matjson::Value::object();
         jsonBody["argonToken"] = RLArgon::token();
@@ -270,7 +263,6 @@ class $modify(RLSupportLayer, SupportLayer) {
             jsonBody["masterKey"] = masterKey;
         }
 
-        // verify the user's role
         auto postReq = web::WebRequest();
         postReq.bodyJSON(jsonBody);
 
@@ -298,7 +290,6 @@ class $modify(RLSupportLayer, SupportLayer) {
             auto CS = CachedSettings::update();
             auto& userData = CS->userData;
             if (userData.accountId != accountId) {
-                // TODO: Handle this case better...
                 log::error("Incorrect account id, clearing cache");
                 userData.clear();
                 userData.accountId = accountId;
@@ -365,3 +356,5 @@ class $modify(AccountLoginLayer) {
         RLArgon::authorize();
     }
 };
+
+
