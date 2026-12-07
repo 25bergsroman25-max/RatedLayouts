@@ -1,5 +1,5 @@
 {
-	"geode": "6.1.0",
+	"geode": "v6.1.0",
 	"gd": {
 		"win": "2.2091",
 		"android": "2.2091",
@@ -43,7 +43,6 @@
 			"resources/*.mp3",
 			"resources/RL_Voice/*.ogg"
 		]
-			
 	},
 	"dependencies": {
 		"geode.node-ids": {
@@ -73,6 +72,10 @@
 		"alphalaneous.alphas-ui-pack": {
 			"version": ">=v1.1.0",
 			"required": true
+		},
+		"dankmeme.argon": {
+			"version": ">=v2.0.0-beta.1",
+			"required": true
 		}
 	},
 	"links": {
@@ -86,7 +89,7 @@
 		"interface",
 		"enhancement",
 		"gameplay"
-	], 
+	],
 	"settings": {
 		"enableExperimentalFeatures": {
 			"name": "Enable Experimental Features",
