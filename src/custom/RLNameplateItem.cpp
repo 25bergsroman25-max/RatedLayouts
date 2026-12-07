@@ -11,13 +11,11 @@ std::map<int, RLNameplateInfo> RLNameplateItem::s_items;
 CCMenuItemSpriteExtra* RLNameplateItem::create(RLNameplateInfo const& info,
                                                CCObject* target,
                                                SEL_MenuHandler selector) {
-    // create icon either from URL or fallback sprite frame
     const int index = info.index;
     CCNode* iconNode = nullptr;
     CCSize texSize = {40.f, 40.f};
 
     LazySprite* lazy = nullptr;
-    // lazy load remote image
     if (!info.iconUrl.empty()) {
         lazy = LazyIcon::create({40, 40}, info.iconUrl, true);
         lazy->setAutoResize(true);
@@ -33,7 +31,6 @@ CCMenuItemSpriteExtra* RLNameplateItem::create(RLNameplateInfo const& info,
             clip->setAlphaThreshold(0.01f);
             clip->setContentSize({40.f, 40.f});
             clip->addChild(lazy);
-            // Position lazy and stencil in the center of the clipping node
             lazy->setPosition({20.f, 20.f});
             stencil->setPosition({20.f, 20.f});
             iconNode = clip;
@@ -43,9 +40,8 @@ CCMenuItemSpriteExtra* RLNameplateItem::create(RLNameplateInfo const& info,
     }
 
     float width = std::max(texSize.width, 40.f);
-    float height = std::max(texSize.height, 40.f);  // room for price label
+    float height = std::max(texSize.height, 40.f);
 
-    // container node used as the menu item's normal image
     auto container = CCSprite::create();
     container->setContentSize({width, height});
 
@@ -54,7 +50,6 @@ CCMenuItemSpriteExtra* RLNameplateItem::create(RLNameplateInfo const& info,
         container->addChild(iconNode);
     }
 
-    // price label underneath (show "Owned" when purchased)
     bool owned = isOwned(index);
     auto priceLabel = CCLabelBMFont::create(owned ? "Owned" : fmt::format("{}", info.price).c_str(), "bigFont.fnt");
     priceLabel->setScale(0.4f);
@@ -65,7 +60,6 @@ CCMenuItemSpriteExtra* RLNameplateItem::create(RLNameplateInfo const& info,
     }
     container->addChild(priceLabel);
 
-    // small ruby icon to the right of the price
     if (!owned) {
         auto rubyIcon = CCSprite::createWithSpriteFrameName("RL_rubySmall.png"_spr);
         if (rubyIcon) {
@@ -80,7 +74,6 @@ CCMenuItemSpriteExtra* RLNameplateItem::create(RLNameplateInfo const& info,
     item->setContentSize(container->getContentSize());
     item->setTag(index);
 
-    // register metadata for lookup
     if (!s_items.contains(index)) s_items[index] = info;
     return item;
 }
@@ -93,14 +86,12 @@ bool RLNameplateItem::getInfo(int index, RLNameplateInfo* out) {
     return true;
 }
 
-static std::filesystem::path ownedPath() { return dirs::getModsSaveDir() / Mod::get()->getID() / "owned_items.json"; }
-
-// TODO: Save in memory
+static asp::fs::Path ownedPath() { return dirs::getModsSaveDir() / Mod::get()->getID() / "owned_items.json"; }
 
 std::vector<int> RLNameplateItem::getOwnedItems() {
     std::vector<int> out;
     auto path = ownedPath();
-    auto existing = utils::file::readString(utils::string::pathToString(path));
+    auto existing = utils::file::readString(path);
     if (!existing) return out;
     auto parsed = matjson::parse(existing.unwrap());
     if (!parsed) return out;
@@ -126,15 +117,14 @@ bool RLNameplateItem::markOwned(int index) {
     auto path = ownedPath();
     auto owned = getOwnedItems();
     for (auto i : owned)
-        if (i == index) return true;  // already owned
+        if (i == index) return true;
     owned.push_back(index);
-    // write simple JSON array
     std::string out = "[";
     for (size_t i = 0; i < owned.size(); ++i) {
         if (i) out += ",";
         out += fmt::format("{}", owned[i]);
     }
     out += "]";
-    auto writeRes = utils::file::writeString(utils::string::pathToString(path), out);
+    auto writeRes = utils::file::writeString(path, out);
     return static_cast<bool>(writeRes);
 }
