@@ -32,7 +32,6 @@ else()
 endif()
 add_subdirectory($ENV{GEODE_SDK} ${CMAKE_CURRENT_BINARY_DIR}/geode)
 
-CPMAddPackage("gh:GlobedGD/argon@2.0.0-beta.1")
 CPMAddPackage("gh:dankmeme01/cue#211f644")
 CPMAddPackage("gh:greg7mdp/gtl#f35ce6f")
 
@@ -44,7 +43,7 @@ configure_file(
 
 add_library(RatedLayouts SHARED src/main.cpp)
 target_include_directories(RatedLayouts PUBLIC "src" "src/include" "$ENV{GEODE_SDK}/loader/include")
-target_link_libraries(RatedLayouts PUBLIC mat-json GeodeResult argon cue gtl)
+target_link_libraries(RatedLayouts PUBLIC mat-json GeodeResult cue gtl)
 if(RL_DEV)
   target_compile_definitions(RatedLayouts PUBLIC RL_DEV=1)
 endif(RL_DEV)
@@ -57,11 +56,9 @@ endfunction()
 
 function(add_rl_library name)
   set(library_name "RatedLayouts${name}")
-  # Get sources
   string(TOUPPER "${name}_SOURCES" name_sources)
   rl_get_sources(name_SOURCES ${ARGN})
   set(${name_sources} ${name_SOURCES} PARENT_SCOPE)
-  # Create the module
   target_sources(RatedLayouts PRIVATE ${name_SOURCES})
 endfunction(add_rl_library)
 
