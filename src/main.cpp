@@ -19,6 +19,7 @@
 #include <Geode/utils/file.hpp>
 #include <Geode/utils/terminate.hpp>
 #include <arc/future/Future.hpp>
+#include <dankmeme.argon/argon.hpp>
 
 using namespace geode::prelude;
 using namespace rl;
