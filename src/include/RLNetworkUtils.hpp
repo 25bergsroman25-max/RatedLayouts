@@ -1,7 +1,6 @@
 #pragma once
 
 #include <Geode/Geode.hpp>  // TODO: Remove
-#include <argon/argon.hpp>
 #include <Geode/Result.hpp>
 #include <arc/future/Future.hpp>
 #include <cstdint>
