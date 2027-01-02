@@ -312,6 +312,17 @@ bool PeekSettingsPopup::Impl::setupBody(Popup* popup) {
     // Load the settings list
     m_content = QUERY(getContentLayer(layer));
 
+    // Add popup title
+    auto title = CCLabelBMFont::create("Background Settings", "bigFont.fnt");
+    if (title) {
+        title->setScale(0.6f);
+        title->setPosition(
+            layer->getContentSize().width / 2,
+            layer->getContentSize().height - 25.f
+        );
+        layer->addChild(title, 100);
+    }
+
     if (!shouldRender()) {
         popup->getParent()->addChild(this);
         return true;
