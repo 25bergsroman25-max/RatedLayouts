@@ -15,15 +15,14 @@ class $modify(RLPlayLayer, PlayLayer) {
         int m_levelDifficulty = 0;
     };
 
-    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
-        if (!PlayLayer::init(level, useReplay, dontCreateObjects))
+    bool init(GJGameLevel* level, bool useReplay) {
+        if (!PlayLayer::init(level, useReplay))
             return false;
 
         log::debug(
-            "PlayLayer init called, levelId={}, useReplay={}, dontCreateObjects={}",
+            "PlayLayer init called, levelId={}, useReplay={}",
             level ? static_cast<int>(level->m_levelID) : 0,
-            useReplay,
-            dontCreateObjects);
+            useReplay);
 
         // check cached rating data first, then fall back to /fetch if needed
         if (level && level->m_levelID != 0) {
@@ -37,8 +36,7 @@ class $modify(RLPlayLayer, PlayLayer) {
 
                 auto savePath = dirs::getModsSaveDir() / Mod::get()->getID() /
                                 "rubies_collected.json";
-                auto existing =
-                    utils::file::readString(utils::string::pathToString(savePath));
+                auto existing = utils::file::readString(savePath.string());
                 matjson::Value root = matjson::Value::object();
                 if (existing) {
                     auto parsed = matjson::parse(existing.unwrap());
@@ -55,7 +53,7 @@ class $modify(RLPlayLayer, PlayLayer) {
                     root[levelKey]["collectedRubies"] = 0;
 
                     auto writeRes = utils::file::writeString(
-                        utils::string::pathToString(savePath), root.dump());
+                        savePath.string(), root.dump());
                     if (!writeRes) {
                         log::warn(
                             "Failed to create rubies_collected.json entry for "
@@ -107,8 +105,7 @@ class $modify(RLPlayLayer, PlayLayer) {
 
                     auto savePath = dirs::getModsSaveDir() / Mod::get()->getID() /
                                     "rubies_collected.json";
-                    auto existing =
-                        utils::file::readString(utils::string::pathToString(savePath));
+                    auto existing = utils::file::readString(savePath.string());
                     matjson::Value root = matjson::Value::object();
                     if (existing) {
                         auto parsed = matjson::parse(existing.unwrap());
@@ -125,7 +122,7 @@ class $modify(RLPlayLayer, PlayLayer) {
                         root[levelKey]["collectedRubies"] = 0;
 
                         auto writeRes = utils::file::writeString(
-                            utils::string::pathToString(savePath), root.dump());
+                            savePath.string(), root.dump());
                         if (!writeRes) {
                             log::warn(
                                 "Failed to create rubies_collected.json entry for "
@@ -154,10 +151,9 @@ class $modify(RLPlayLayer, PlayLayer) {
             // read collected rubies from mod save JSON
             auto savePath = dirs::getModsSaveDir() / Mod::get()->getID() /
                             "rubies_collected.json";
-            auto existing =
-                utils::file::readString(utils::string::pathToString(savePath));
-            // load or create JSON root from savePath (structure: { "<levelid>": {
-            // "totalRubies": N, "collectedRubies": M } })
+            auto existing = utils::file::readString(savePath.string());
+
+            // load or create JSON root from savePath
             matjson::Value root = matjson::Value::object();
             if (existing) {
                 auto parsed = matjson::parse(existing.unwrap());
@@ -176,7 +172,6 @@ class $modify(RLPlayLayer, PlayLayer) {
             int percent = this->getCurrentPercent();
             int calcAtPercent;
             if (percent >= 100) {
-                // full completion grants the total ruby amount
                 calcAtPercent = totalRuby;
             } else {
                 // Formula: Total x 0.8 x Percent / 100, rounded to nearest whole number
@@ -187,11 +182,7 @@ class $modify(RLPlayLayer, PlayLayer) {
                     calcAtPercent = totalRuby;
             }
 
-            // amount the player should have at this percent minus already collected
             int awardableByPercent = std::max(0, calcAtPercent - collected);
-
-            // When demonKey is used for rubies, desired amount comes from
-            // awardableByPercent
             int desired = awardableByPercent;
             int adjustedRubies =
                 std::min(desired, std::min(remaining, awardableByPercent));
@@ -209,11 +200,8 @@ class $modify(RLPlayLayer, PlayLayer) {
                 orbs,
                 adjustedRubies);
 
-            // show reward as orbs (pass adjustedRubies to base)
             PlayLayer::showNewBest(newReward, orbs, adjustedRubies, demonKey, noRetry, noTitle);
 
-            // override the displayed orbs to show the percent-derived collected
-            // amount
             auto children = this->getChildren();
             if (children) {
                 for (unsigned int i = 0; i < children->count(); ++i) {
@@ -222,7 +210,7 @@ class $modify(RLPlayLayer, PlayLayer) {
                         continue;
                     auto rewardLayer = typeinfo_cast<CurrencyRewardLayer*>(child);
                     if (!rewardLayer)
-                        continue;  // skip non-reward children
+                        continue;
 
                     if (rewardLayer->m_keysLabel) {
                         rewardLayer->m_keysLabel->setString(
@@ -230,7 +218,6 @@ class $modify(RLPlayLayer, PlayLayer) {
                         rewardLayer->m_keys = calcAtPercent;
                     }
 
-                    // replace displayed sprite with ruby sprite
                     std::string frameName = "RL_bigRuby.png"_spr;
                     std::string currencyFrameName = "RL_currencyRuby.png"_spr;
                     auto displayFrame =
@@ -247,7 +234,7 @@ class $modify(RLPlayLayer, PlayLayer) {
                     } else {
                         texture = displayFrame->getTexture();
                     }
-                    // prepare separate cache entry for the diamond (currency) frame
+
                     auto currencyFrame =
                         CCSpriteFrameCache::sharedSpriteFrameCache()->spriteFrameByName(
                             currencyFrameName.c_str());
@@ -277,8 +264,8 @@ class $modify(RLPlayLayer, PlayLayer) {
                                     sprite->m_burstSprite->setVisible(false);
                                 if (auto childNode = sprite->getChildByIndex(0))
                                     childNode->setVisible(false);
+
                                 if (sprite->m_spriteType == CurrencySpriteType::Diamond) {
-                                    // use currency-specific frame if available
                                     if (currencyFrame) {
                                         sprite->setDisplayFrame(currencyFrame);
                                     } else {
@@ -287,12 +274,9 @@ class $modify(RLPlayLayer, PlayLayer) {
                                     if (currencyTexture && rewardLayer->m_currencyBatchNode) {
                                         rewardLayer->m_currencyBatchNode->setTexture(
                                             currencyTexture);
-                                        // if (auto blend = typeinfo_cast<CCBlendProtocol *>(
-                                        //         rewardLayer->m_currencyBatchNode)) {
-                                        //   blend->setBlendFunc({GL_SRC_ALPHA, GL_ONE});
-                                        // }
                                     }
                                 }
+
                                 auto _allChildren = this->getChildren();
                                 if (_allChildren) {
                                     for (unsigned int j = 0; j < _allChildren->count(); ++j) {
@@ -303,8 +287,7 @@ class $modify(RLPlayLayer, PlayLayer) {
                                         auto nodeChildren = node->getChildren();
                                         if (!nodeChildren)
                                             continue;
-                                        if (nodeChildren->count() ==
-                                            4) {  // its always 4 children on the new best node so ye
+                                        if (nodeChildren->count() == 4) {
                                             auto obj3 = nodeChildren->objectAtIndex(3);
                                             if (!obj3)
                                                 continue;
@@ -334,7 +317,6 @@ class $modify(RLPlayLayer, PlayLayer) {
                 }
             }
 
-            // persist updated collected rubies (clamp to total)
             int newCollected = collected + adjustedRubies;
             if (newCollected > totalRuby)
                 newCollected = totalRuby;
@@ -348,7 +330,7 @@ class $modify(RLPlayLayer, PlayLayer) {
                     newCollected);
             }
 
-            return;  // done
+            return;
         }
 
         PlayLayer::showNewBest(newReward, orbs, diamonds, demonKey, noRetry, noTitle);
