@@ -50,7 +50,7 @@
       "required": true
     },
     "alphalaneous.badgify": {
-      "version": ">=v1.0.1",
+      "version": ">=v1.0.6",
       "required": false
     },
     "dasshu.badgified": {
