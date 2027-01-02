@@ -49,10 +49,6 @@
       "version": ">=v1.4.1",
       "required": true
     },
-    "alphalaneous.badgify": {
-      "version": ">=v1.0.6",
-      "required": false
-    },
     "dasshu.badgified": {
       "version": ">=v1.0.3",
       "required": false
