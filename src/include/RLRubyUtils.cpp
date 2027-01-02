@@ -45,11 +45,14 @@ static int computeAtPercent(GJGameLevel* level, int totalRuby) noexcept {
         percent = level->m_normalPercent;
     if (percent >= 100)
         return totalRuby;
+
     double calcD = static_cast<double>(totalRuby) * 0.8 *
                    (static_cast<double>(percent) / 100.0);
     int calcAtPercent = static_cast<int>(std::lround(calcD));
+
     if (calcAtPercent > totalRuby)
         calcAtPercent = totalRuby;
+
     return calcAtPercent;
 }
 
@@ -57,17 +60,19 @@ RubyInfo rl::computeRubyInfo(GJGameLevel* level, int difficulty, int levelId) no
     RubyInfo info;
     info.total = getTotalRubiesForDifficulty(difficulty);
 
-    // determine level id if not provided
+    // Determine level id if not provided.
     int id = levelId;
     if (id == 0 && level)
         id = level->m_levelID;
 
-    // read save file
+    // Read save file.
     auto savePath =
         dirs::getModsSaveDir() / Mod::get()->getID() / "rubies_collected.json";
-    auto existing =
-        utils::file::readString(utils::string::pathToString(savePath));
+
+    auto existing = utils::file::readString(savePath);
+
     matjson::Value root = matjson::Value::object();
+
     if (existing) {
         auto parsed = matjson::parse(existing.unwrap());
         if (parsed && parsed.unwrap().isObject())
@@ -76,48 +81,59 @@ RubyInfo rl::computeRubyInfo(GJGameLevel* level, int difficulty, int levelId) no
 
     std::string levelKey = fmt::format("{}", id);
     matjson::Value entry = root[levelKey];
+
     if (entry.isObject()) {
         info.collected = entry["collectedRubies"].asInt().unwrapOr(0);
     }
 
     info.remaining = std::max(0, info.total - info.collected);
     info.calcAtPercent = computeAtPercent(level, info.total);
+
     return info;
 }
 
 bool rl::persistCollectedRubies(int levelId, int totalRuby, int collected) noexcept {
     auto savePath =
         dirs::getModsSaveDir() / Mod::get()->getID() / "rubies_collected.json";
-    auto existing =
-        utils::file::readString(utils::string::pathToString(savePath));
+
+    auto existing = utils::file::readString(savePath);
+
     matjson::Value root = matjson::Value::object();
+
     if (existing) {
         auto parsed = matjson::parse(existing.unwrap());
         if (parsed && parsed.unwrap().isObject())
             root = parsed.unwrap();
     }
+
     auto id = geode::utils::numToString(levelId);
+
     root[id] = matjson::makeObject({
         {"totalRubies", totalRuby},
         {"collectedRubies", collected},
     });
-    auto writeRes = utils::file::writeString(
-        utils::string::pathToString(savePath), root.dump());
-    return static_cast<bool>(writeRes);
+
+    auto writeRes = utils::file::writeString(savePath, root.dump());
 
     if (!writeRes) {
-        log::warn("Failed to write rubies_collected.json: {}",
-            writeRes.unwrapErr());
+        log::warn(
+            "Failed to write rubies_collected.json: {}",
+            writeRes.unwrapErr()
+        );
         return false;
     }
+
+    return true;
 }
 
 int rl::getPlayerRubies() noexcept {
     int current = Mod::get()->getSavedValue<int>("rubies", 0);
+
     if (current < 0) {
-        current = std::abs(current);  // make negative rubies to positive
+        current = std::abs(current);
         Mod::get()->setSavedValue<int>("rubies", std::max(0, current));
     }
+
     return current;
 }
 
