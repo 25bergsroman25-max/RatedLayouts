@@ -22,7 +22,7 @@ bool RLReportPopup::init() {
     setTitle("Rated Layouts Report Level");
     addSideArt(m_mainLayer, SideArt::All, SideArtStyle::PopupBlue, false);
 
-    // report
+    // Rated Layouts report button
     auto reportButtonSpr = ButtonSprite::create("Report Level", "goldFont.fnt", "GJ_button_06.png");
 
     auto reportButton = CCMenuItemSpriteExtra::create(
@@ -31,11 +31,14 @@ bool RLReportPopup::init() {
     m_buttonMenu->addChild(reportButton);
     reportButton->setPosition({m_mainLayer->getScaledContentSize().width / 2.f, 25.f});
 
+#ifndef GEODE_IS_WINDOWS
+    // Vanilla RobTop report button is unavailable on Windows.
     m_reportBtnSpr = CCSprite::createWithSpriteFrameName("GJ_reportBtn_001.png");
     m_reportBtnBtn = CCMenuItemSpriteExtra::create(
         m_reportBtnSpr, this, menu_selector(RLReportPopup::onVanillaReport));
     m_reportBtnBtn->setPosition({10, 5});
     m_buttonMenu->addChild(m_reportBtnBtn);
+#endif
 
     // info button
     auto infoSpr = CCSprite::createWithSpriteFrameName("RL_info01.png"_spr);
@@ -101,18 +104,22 @@ bool RLReportPopup::init() {
     m_reasonInput->setID("report-reason-input");
     m_mainLayer->addChild(m_reasonInput);
 
-    // if already reported, disable the report button and gray it out
+#ifndef GEODE_IS_WINDOWS
+    // if already reported, disable the vanilla report button and gray it out
     if (GameLevelManager::get()->hasReportedLevel(m_levelId)) {
         m_reportBtnSpr->setColor({75, 75, 75});
         m_reportBtnBtn->setEnabled(false);
     }
+#endif
 
     return true;
 }
 
 void RLReportPopup::onVanillaReport(CCObject* sender) {
+#ifndef GEODE_IS_WINDOWS
     auto glm = GameLevelManager::get();
     Ref<RLReportPopup> self = this;
+
     if (!glm->hasReportedLevel(self->m_levelId)) {
         createQuickPopup(
             "Report Level",
@@ -122,17 +129,22 @@ void RLReportPopup::onVanillaReport(CCObject* sender) {
             "No",
             "Yes",
             [self](auto, bool yes) {
-            if (!yes) return;
-            GameLevelManager::get()->reportLevel(self->m_levelId);
-            log::debug("vanilla report: {}", self->m_levelId);
-            self->m_reportBtnSpr->setColor({75, 75, 75});
-            self->m_reportBtnBtn->setEnabled(false);
-        });
+                if (!yes) return;
+                GameLevelManager::get()->reportLevel(self->m_levelId);
+                log::debug("vanilla report: {}", self->m_levelId);
+                self->m_reportBtnSpr->setColor({75, 75, 75});
+                self->m_reportBtnBtn->setEnabled(false);
+            });
     } else {
         Notification::create("You have already reported this level to RobTop.",
                              NotificationIcon::Warning)
             ->show();
     }
+#else
+    Notification::create("Vanilla level reporting is unavailable on Windows.",
+                         NotificationIcon::Warning)
+        ->show();
+#endif
 }
 
 void RLReportPopup::onSubmit(CCObject* sender) {
@@ -291,7 +303,7 @@ void RLReportPopup::onInfo(CCObject* sender) {
         "To provide additional context, you can provide details in the <cy>'Reasons'</c> input "
         "field.\n\n"
         "Once you submit the report, <cl>Layout Moderators</c> or <cr>Layout Admins</c> will "
-        "review it and take <cg>appropriate action</c> based on our Rated Layouts guidelines.\n\n"
+        "review your report and take <cg>appropriate action</c> based on our Rated Layouts guidelines.\n\n"
         "List of report reasons:\n"
         "- <cy>**Plagiarism:**</c> The layout is either stolen or directly copied from a decorated "
         "or officially rated level *(e.g., removing the decorations from an existing level and "
@@ -302,11 +314,11 @@ void RLReportPopup::onInfo(CCObject* sender) {
         "regarding gameplay.\n"
         "- <cl>**Unverified:**</c> The layout has not been beaten legitimately or has not been "
         "properly verified.\n"
-        "- <cr>**NSFW Content:**</c> The layout contains NSFW *(explicit/suggestive)*, sensitive "
+        "- <cr>**NSFW Content:**</c> The level contains NSFW *(explicit/suggestive)*, sensitive "
         "*(political/religious/controversial)*, or harassing imagery and text.\n"
         "- <cp>**Misrate:**</c> The level was rated incorrectly, such as having the wrong "
         "difficulty or rating category assigned.\n"
-        "- <cf>**Decorated:**</c> The layout has been heavily or partially decorated to the point "
+        "- <cf>**Decorated:**</c> The level has been heavily or partially decorated to the point "
         "where it is no longer a 'layout' and could potentially be officially rated in-game.\n"
         "- <ca>**Other:**</c> The report reason does not fit into any of the above categories and "
         "requires additional context.",
