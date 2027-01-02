@@ -13,7 +13,9 @@
 using namespace geode::prelude;
 
 static std::filesystem::path gauntletCompletedPath() {
-    return dirs::getModsSaveDir() / Mod::get()->getID() / "gauntlet_completed.json";
+    return std::filesystem::path(
+        (dirs::getModsSaveDir() / Mod::get()->getID() / "gauntlet_completed.json").string()
+    );
 }
 
 static matjson::Value loadGauntletCompletedJson() {
@@ -22,7 +24,7 @@ static matjson::Value loadGauntletCompletedJson() {
         return matjson::Value::object();
     }
 
-    auto existing = utils::file::readString(utils::string::pathToString(path));
+    auto existing = utils::file::readString(path.string());
     if (!existing) {
         return matjson::Value::object();
     }
@@ -40,7 +42,7 @@ static void saveGauntletCompletedJson(matjson::Value const& root) {
     std::filesystem::create_directories(path.parent_path());
 
     auto jsonString = root.dump();
-    auto writeRes = utils::file::writeString(utils::string::pathToString(path), jsonString);
+    auto writeRes = utils::file::writeString(path.string(), jsonString);
     if (!writeRes) {
         log::warn("Failed to write gauntlet completed data to {}", path.string());
     }
