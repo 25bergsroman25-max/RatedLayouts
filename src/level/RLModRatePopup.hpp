@@ -1,7 +1,7 @@
 #pragma once
 
 #include <Geode/Geode.hpp>
-#include <argon/argon.hpp>
+#include <dankmeme.argon/argon.hpp>
 using namespace geode::prelude;
 
 class RLModRatePopup : public geode::Popup {
