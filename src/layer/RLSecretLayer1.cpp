@@ -540,7 +540,6 @@ void RLSecretLayer1::finishRedeem() {
         m_rewardInput->setString("");
         m_rewardInput->setVisible(true);
         m_rewardInput->setEnabled(true);
-        m_rewardInput->setOpacity(255);
     }
 
     if (m_spinner) {
