@@ -379,10 +379,7 @@ void RLNameplateSubmitPopup::onSubmit(CCObject* sender) {
     }
 
     auto const& bytes = binaryResult.unwrap();
-    ByteSpan imageBytes(
-        reinterpret_cast<char const*>(bytes.data()),
-        bytes.size()
-    );
+ByteSpan imageBytes(bytes.data(), bytes.size());
 
     auto res = form.file("banner", imageBytes, "image/png");
     if (!res) {
