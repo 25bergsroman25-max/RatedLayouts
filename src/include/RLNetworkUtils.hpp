@@ -33,10 +33,10 @@ inline web::WebRequest createWebRequest(matjson::Value const& json) {
     return req;
 }
 
-// Returns the server's response body as the error message when it is
-// non-empty, otherwise falls back to the provided fallback string.
-inline std::string getResponseFailMessage(web::WebResponse const& response,
-                                          std::string const& fallback) {
+inline std::string getResponseFailMessage(
+    web::WebResponse const& response,
+    std::string const& fallback
+) {
     auto message = response.string().unwrapOrDefault();
     if (!message.empty()) return message;
     return fallback;
@@ -51,7 +51,6 @@ struct ExpiredToken {
     };
 };
 
-// Checks if the response indicates a value is expired.
 inline ExpiredToken::Kind getExpiredTokenKind(web::WebResponse const& response) {
     if (response.code() != 401) return ExpiredToken::NONE;
     if (auto header = response.header("Www-Authenticate")) {
@@ -78,27 +77,24 @@ inline bool isGDPS() {
 using RequestTimestamp = RLTimestamp;
 using RequestCacheEntry = TimedCacheEntry<matjson::Value>;
 
-inline std::filesystem::path getRLSaveDir() {
-    return (dirs::getModsSaveDir() / Mod::get()->getID()).string();
+inline asp::fs::Path getRLSaveDir() {
+    return dirs::getModsSaveDir() / Mod::get()->getID();
 }
 
-inline std::filesystem::path getRequestCachePath() {
+inline asp::fs::Path getRequestCachePath() {
     return rl::getRLSaveDir() / "request_cache.json";
 }
 
-inline std::filesystem::path getNameplateCacheDir() {
+inline asp::fs::Path getNameplateCacheDir() {
     return rl::getRLSaveDir() / "nameplates";
 }
 
-inline std::filesystem::path getIconsCacheDir() {
+inline asp::fs::Path getIconsCacheDir() {
     return rl::getRLSaveDir() / "icons";
 }
 
-/// Defined in `utils/LazyNameplate.cpp`.
-std::filesystem::path getNameplateCachePath(int nameplateId);
-
-/// Defined in `utils/LazyNameplate.cpp`.
-std::filesystem::path getIconsCachePath(std::string const& url);
+asp::fs::Path getNameplateCachePath(int nameplateId);
+asp::fs::Path getIconsCachePath(std::string const& url);
 
 int64_t getRequestCacheLifetimeSeconds();
 
@@ -126,7 +122,6 @@ RL_ALWAYS_INLINE bool isRequestCacheValid(RequestTimestamp timestamp, int64_t li
 
 bool isRequestCacheValid(RequestTimestamp timestamp);
 
-/// Checks if either cache is in use, and the cache path is valid.
 bool requestCacheExists();
 
 matjson::Value* loadRequestCacheRootLockfree();
@@ -135,7 +130,6 @@ matjson::Value* loadRequestCacheRootLockfree();
 
 [[nodiscard]] bool saveRequestCacheRoot();
 
-/// Bypasses the cached data and stores to the cache file directly.
 [[deprecated]] bool saveRequestCacheRoot(matjson::Value const& root);
 
 bool saveNameplateCache(int nameplateId, std::string const& data);
