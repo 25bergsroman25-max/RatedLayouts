@@ -5,7 +5,7 @@
 #include <Geode/utils/async.hpp>
 #include <Geode/utils/terminate.hpp>
 #include <arc/future/Future.hpp>
-#include <argon/argon.hpp>
+#include <dankmeme.argon/argon.hpp>
 #include "FallbackBadges.hpp"
 
 #include "RLAchievements.hpp"
