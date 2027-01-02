@@ -1,4 +1,3 @@
-
 #include "layer/RLGauntletSelectLayer.hpp"
 #include "RLConstants.hpp"
 
