@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Geode/Geode.hpp>  // TODO: Remove
+#include <Geode/Geode.hpp>
 #include <Geode/Result.hpp>
 #include <arc/future/Future.hpp>
 #include <cstdint>
@@ -26,6 +26,7 @@ inline web::WebRequest createWebRequest(JSONInitListType entries) {
     req.bodyJSON(matjson::makeObject(entries));
     return req;
 }
+
 inline web::WebRequest createWebRequest(matjson::Value const& json) {
     web::WebRequest req;
     req.bodyJSON(json);
@@ -67,18 +68,18 @@ inline ExpiredToken::Kind getExpiredTokenKind(web::WebResponse const& response) 
 
 std::string_view getBaseURL();
 
-inline bool isGDPS() { return getBaseURL() != "https://www.boomlings.com/database"; }
+inline bool isGDPS() {
+    return getBaseURL() != "https://www.boomlings.com/database";
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 // Caches
-
-// TODO: Tbh this whole setup is clunky, refactor it all
 
 using RequestTimestamp = RLTimestamp;
 using RequestCacheEntry = TimedCacheEntry<matjson::Value>;
 
 inline std::filesystem::path getRLSaveDir() {
-    return dirs::getModsSaveDir() / Mod::get()->getID();
+    return (dirs::getModsSaveDir() / Mod::get()->getID()).string();
 }
 
 inline std::filesystem::path getRequestCachePath() {
@@ -95,21 +96,26 @@ inline std::filesystem::path getIconsCacheDir() {
 
 /// Defined in `utils/LazyNameplate.cpp`.
 std::filesystem::path getNameplateCachePath(int nameplateId);
+
 /// Defined in `utils/LazyNameplate.cpp`.
 std::filesystem::path getIconsCachePath(std::string const& url);
 
 int64_t getRequestCacheLifetimeSeconds();
+
 inline Expires getRequestCacheExpires() {
     return rl::make_expires(getRequestCacheLifetimeSeconds());
 }
+
 inline asp::Duration getRequestCacheExpiresDuration() {
     return asp::Duration::fromSecs(getRequestCacheLifetimeSeconds());
 }
+
 int getRequestCacheMaxItems();
 
 inline RequestCacheEntry makeRequestCacheEntry(matjson::Value const& val) {
     return RequestCacheEntry(getRequestCacheExpires(), val);
 }
+
 inline RequestCacheEntry makeRequestCacheEntry(matjson::Value&& val) {
     return RequestCacheEntry(getRequestCacheExpires(), std::move(val));
 }
@@ -117,13 +123,18 @@ inline RequestCacheEntry makeRequestCacheEntry(matjson::Value&& val) {
 RL_ALWAYS_INLINE bool isRequestCacheValid(RequestTimestamp timestamp, int64_t lifetime) {
     return (rl::getCurrentTimestamp() - timestamp) < lifetime;
 }
+
 bool isRequestCacheValid(RequestTimestamp timestamp);
 
 /// Checks if either cache is in use, and the cache path is valid.
 bool requestCacheExists();
+
 matjson::Value* loadRequestCacheRootLockfree();
+
 [[deprecated]] matjson::Value loadRequestCacheRoot();
+
 [[nodiscard]] bool saveRequestCacheRoot();
+
 /// Bypasses the cached data and stores to the cache file directly.
 [[deprecated]] bool saveRequestCacheRoot(matjson::Value const& root);
 
@@ -149,4 +160,5 @@ std::optional<matjson::Value> getCachedLevelRating(int levelId);
 std::optional<matjson::Value> getStaleLevelRating(int levelId);
 void setCachedLevelRating(int levelId, matjson::Value const& data);
 void removeCachedLevelRating(int levelId);
+
 }  // namespace rl
