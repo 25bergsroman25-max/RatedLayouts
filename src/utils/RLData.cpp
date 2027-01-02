@@ -26,10 +26,9 @@
 using namespace geode::prelude;
 using namespace rl;
 
-// TODO: Merge async caches into one class
-
 namespace {
 enum { kDefaultCachePruningSize = 2048, kLocalEndpointRequestLifetime = 120 };
+
 struct UserCacheEntry : public TimedCacheEntry<RLUserInfo> {
     using Base = TimedCacheEntry<RLUserInfo>;
     using TimedCacheEntry<RLUserInfo>::TimedCacheEntry;
@@ -49,13 +48,13 @@ struct matjson::Serialize<UserCacheEntry> {
         entry->accountId = ID;
         return geode::Ok(entry);
     }
+
     static matjson::Value toJson(const UserCacheEntry& entry) {
         matjson::Value out;
         auto save = [&out](std::string_view key, auto value) {
-            // Don't include values == 0.
             if (value) out[key] = value;
         };
-        // Make the cache less nested...
+
         save("points", entry->points);
         save("stars", entry->stars);
         save("planets", entry->planets);
@@ -82,7 +81,6 @@ using IdHasher = NoHashHasher<RLUserId>;
 using UserCacheType = std::unordered_map<RLUserId, UserCacheEntry, IdHasher>;
 using LocalEndpointCacheType = std::unordered_map<std::string, RequestCacheEntry>;
 
-// TODO: Make these RWLocks
 static arc::Mutex<UserCacheType> UserCache;
 static arc::Mutex<LocalEndpointCacheType> LocalEndpointCache;
 
@@ -90,7 +88,6 @@ static arc::Mutex<LocalEndpointCacheType> LocalEndpointCache;
     if (auto lock_ = co_await TryLockFor(ARGS)) \
         if (auto OUT = std::move(lock_).value(); true)
 
-// clang-format off
 template <typename MtxType>
 static auto TryLockFor(MtxType& mtx, asp::Duration dur)
     -> arc::Future<std::optional<typename MtxType::Guard>> {
@@ -104,7 +101,6 @@ static auto TryLockFor(MtxType& mtx, asp::Duration dur)
     );
     co_return out;
 }
-// clang-format on
 
 static RL_ALWAYS_INLINE bool isStale(RequestTimestamp timestamp) {
     return rl::isRequestCacheValid(timestamp);
@@ -112,21 +108,21 @@ static RL_ALWAYS_INLINE bool isStale(RequestTimestamp timestamp) {
 
 static bool cacheMapNeedsPruning(size_t cacheSize, int64_t& maxItems) {
     if (maxItems <= 0) maxItems = kDefaultCachePruningSize;
-    // Allow some extra entries to avoid constantly clearing cache (~1.75x).
     const size_t cacheMaxWithTolerance = size_t((maxItems * 7) / 4);
     return cacheSize > cacheMaxWithTolerance;
 }
 
 static void pruneCacheMap(UserCacheType& cache) {
-    //int64_t maxItems = getRequestCacheMaxItems();
     int64_t maxItems = kDefaultCachePruningSize;
     if (!cacheMapNeedsPruning(cache.size(), maxItems)) return;
 
     std::vector<std::pair<int, std::time_t>> entries;
     entries.reserve(cache.size());
+
     for (auto const& [id, entry] : cache) {
         entries.emplace_back(id, entry.expiresAt());
     }
+
     std::sort(entries.begin(), entries.end(), [](auto const& a, auto const& b) {
         return a.second < b.second;
     });
@@ -135,6 +131,7 @@ static void pruneCacheMap(UserCacheType& cache) {
     for (size_t i = 0; i < removeCount; ++i) {
         cache.erase(entries[i].first);
     }
+
     log::debug("Pruned in-memory user cache");
 }
 
@@ -143,10 +140,12 @@ static Result<matjson::Value> parseServerResponse(web::WebResponse const& respon
     if (!asJson) {
         return Err(fmt::format("Response was not valid JSON: {}", asJson.unwrapErr()));
     }
+
     auto json = std::move(asJson).unwrap();
     if (!json.isObject()) {
         return Err(fmt::format("Expected object, got {}", jsonValueTypeToString(json.type())));
     }
+
     return Ok(std::move(json));
 }
 
@@ -157,6 +156,7 @@ static std::string parseServerError(web::WebResponse const& error, RLUserId id) 
 
 static RLUserInfo::ResFuture getUserInfoFromWeb(RLUserId id) {
     ARC_FRAME();
+
     auto token = co_await RLArgon::resolveAsync();
     if (token.isErr()) {
         log::warn("Argon token missing, aborting role fetch for {}", id);
@@ -170,7 +170,6 @@ static RLUserInfo::ResFuture getUserInfoFromWeb(RLUserId id) {
     log::trace("/profile[{}]: Received response from server", id);
     if (!response.ok()) co_return Err(parseServerError(response, id));
 
-    // Get the actual json response.
     matjson::Value data = ARC_CO_UNWRAP(parseServerResponse(response));
     RLUserInfo out = ARC_CO_UNWRAP(data.as<RLUserInfo>());
     out.accountId = id;
@@ -180,8 +179,10 @@ static RLUserInfo::ResFuture getUserInfoFromWeb(RLUserId id) {
 template <bool AlwaysEmplace = false>
 static RLUserInfo::ResFuture getNewEntry(RLUserId id) noexcept {
     ARC_FRAME();
+
     RLUserInfo newInfo = ARC_CO_UNWRAP(co_await getUserInfoFromWeb(id));
     auto cache = co_await UserCache.lock();
+
     if (!cache->contains(id)) {
         pruneCacheMap(*cache);
         cache->emplace(id, UserCacheEntry(Expires::DEFAULT, newInfo));
@@ -189,6 +190,7 @@ static RLUserInfo::ResFuture getNewEntry(RLUserId id) noexcept {
         UserCacheEntry& curr = cache->at(id);
         if (curr.isStale()) curr = UserCacheEntry(Expires::DEFAULT, newInfo);
     }
+
     co_return Ok(newInfo);
 }
 
@@ -196,21 +198,24 @@ static void fetchStaleUserInfoInTheBackground(RLUserId id) {
     async::spawn([id]() -> arc::Future<> {
         log::debug("Fetching user info for stale request '{}'", id);
         auto res = co_await getNewEntry</*AlwaysEmplace=*/true>(id);
+
         if (res.isOk())
             log::info("Fetched for stale user info '{}'", id);
         else
-            log::error("Failed to fetch for stale user info '{}': {}", id, res.unwrapErr());
+            log::error("Failed to fetch stale user info '{}': {}", id, res.unwrapErr());
+
         co_return;
     });
 }
 
 RLUserInfo::ResFuture RLUserInfo::get(RLUserId id, bool useCache) {
     ARC_FRAME();
+
     if (!useCache) {
         co_return co_await getUserInfoFromWeb(id);
     }
 
-    /*Initial check*/ {
+    {
         auto cache = co_await UserCache.lock();
         if (cache->contains(id)) {
             auto [timestamp, info] = cache->at(id).base();
@@ -259,14 +264,14 @@ private:
     void initName(std::string_view name_) {
         this->name = std::string(name_.substr(0, name_.find('?')));
     }
+
     void initWithParams(std::string_view name_,
                         LocalEndpoint::Params params,
                         LocalEndpoint::Params nkparams) {
         if (params.empty() && nkparams.empty()) {
-            // Skip parameter initialization
             return initName(name_);
         }
-        // Init with some extra values.
+
         const size_t pos = name_.find('?');
         char prefix = (pos == std::string_view::npos) ? '?' : '&';
         this->name = std::string(name_.substr(0, pos));
@@ -275,17 +280,20 @@ private:
             this->endpoint += fmt::format("{}{}", prefix, fmt::join(nkparams, "&"));
             prefix = '&';
         }
+
         if (!params.empty()) {
             std::string formatted = fmt::format("{}{}", prefix, fmt::join(params, "&"));
             this->key += formatted;
             this->endpoint += formatted;
         }
     }
+
     void initBody(matjson::Value&& body_) {
         if (body.has_value()) [[unlikely]] {
             log::warn("Body for '{}' already has value!", name);
             return;
         }
+
         body.emplace(std::move(body_));
         this->key.push_back('#');
         this->key += base64::encode(body->dump(0), base64::Base64Variant::NormalNoPad);
@@ -297,7 +305,6 @@ private:
 
 LocalEndpointData::LocalEndpointData(std::string_view name_, bool init) :
     endpoint(rl::getAPIEndpoint(name_)), key(name_), expires(getRequestCacheExpiresDuration()) {
-    // Check if we want the name to be automatically initialized...
     if (init) this->initName(name_);
 }
 
@@ -324,21 +331,14 @@ void LocalEndpointData::logImpl(std::string_view msg) const {
 static web::WebRequest setupRemote(LocalEndpointData const& data, bool withAuth) {
     web::WebRequest req;
     auto body = data.body;
+
     if (withAuth) {
         if (!body) body = matjson::Value::object();
         body->set("accountId", CachedSettings::user()->accountId);
         body->set("argonToken", RLArgon::token());
     }
+
     if (body) req.bodyJSON(*body);
-    // Log progress
-    //if (data.progress) {
-    //    req.onProgress([name = data.name](web::WebProgress const& prog) {
-    //        log::debug("{} progress: {}\% Download, {}\% Upload",
-    //                   name,
-    //                   prog.downloadProgress().value_or(0),
-    //                   prog.uploadProgress().value_or(0));
-    //    });
-    //}
     return req;
 }
 
@@ -346,7 +346,6 @@ static LocalEndpoint::ResFuture getRemoteEndpointCommon(web::WebResponse respons
                                                         LocalEndpointData data,
                                                         bool withAuth,
                                                         bool alwaysEmplace = false) {
-    // FIXME: Handle auth refreshing
     if (!response.ok()) {
         log::warn("/{} returned non-ok status: {}", data.name, response.code());
         co_return Err(fmt::format("Failed to fetch from /{}", data.name));
@@ -359,8 +358,10 @@ static LocalEndpoint::ResFuture getRemoteEndpointCommon(web::WebResponse respons
     }
 
     auto json = std::move(jsonOrErr).unwrap();
+
     if (auto err = data.verify(json); err.isErr()) {
         std::string msg = std::move(err).unwrapErr();
+
         if (msg.empty())
             co_return Err("JSON verification failed");
         else
@@ -368,11 +369,13 @@ static LocalEndpoint::ResFuture getRemoteEndpointCommon(web::WebResponse respons
     }
 
     auto cache = co_await LocalEndpointCache.lock();
+
     if (!cache->contains(data.key)) {
         cache->emplace(data.key, RequestCacheEntry(data.expires, json));
         data.log("added entry to cache");
     } else if (alwaysEmplace) {
         RequestCacheEntry& curr = cache->at(data.key);
+
         if (curr.isStale()) {
             curr = RequestCacheEntry(data.expires, json);
             data.log("added entry to cache (forced)");
@@ -386,10 +389,12 @@ template <bool WithAuth>
 static LocalEndpoint::ResFuture getRemoteEndpoint(LocalEndpointData data,
                                                   bool alwaysEmplace = false) {
     ARC_FRAME();
+
     data.log("setting up remote endpoint");
     web::WebRequest req = setupRemote(data, WithAuth);
     auto response = co_await req.get(data.endpoint);
     data.log("fetching remote endpoint");
+
     co_return co_await getRemoteEndpointCommon(
         std::move(response), std::move(data), WithAuth, alwaysEmplace);
 }
@@ -399,11 +404,14 @@ static void fetchRemoteEndpointInTheBackground(LocalEndpointData&& data) {
     async::spawn([data = std::move(data)]() mutable -> arc::Future<> {
         std::string name = data.name;
         log::debug("Fetching for stale request at /{}", name);
-        auto res = co_await getRemoteEndpoint<WithAuth>(std::move(data), /*alwaysEmplace=*/true);
+
+        auto res = co_await getRemoteEndpoint<WithAuth>(std::move(data), true);
+
         if (res.isOk())
             log::info("Fetched for stale request at /{}", name);
         else
-            log::error("Failed to fetch for stale request at /{}: {}", name, res.unwrapErr());
+            log::error("Failed to fetch stale request at /{}: {}", name, res.unwrapErr());
+
         co_return;
     });
 }
@@ -412,17 +420,20 @@ template <bool WithAuth>
 static LocalEndpoint::ResFuture getLocalEndpointCommon(LocalEndpointData data) {
     ARC_FRAME();
 
-    /*Initial Check*/ {
+    {
         auto cache = co_await LocalEndpointCache.lock();
+
         if (cache->contains(data.key)) {
             data.log("found entry in cache");
             auto [timestamp, response] = cache->at(data.key);
             const bool isStale = timestamp.isStale();
+
             if (!data.nostale || !isStale) {
                 if (isStale) fetchRemoteEndpointInTheBackground<WithAuth>(std::move(data));
                 data.log("returning cached response");
                 co_return Ok(std::move(response));
             }
+
             data.log("response is stale and nostale is on");
         }
     }
@@ -433,38 +444,36 @@ static LocalEndpoint::ResFuture getLocalEndpointCommon(LocalEndpointData data) {
 LocalEndpoint::ResFuture LocalEndpoint::get(std::string name) {
     ARC_FRAME();
     LocalEndpointData data(name);
-    co_return co_await getLocalEndpointCommon</*WithAuth=*/false>(std::move(data));
+    co_return co_await getLocalEndpointCommon<false>(std::move(data));
 }
 
 LocalEndpoint::ResFuture LocalEndpoint::get(std::string name, matjson::Value body) {
     ARC_FRAME();
     LocalEndpointData data(name, std::move(body));
-    co_return co_await getLocalEndpointCommon</*WithAuth=*/false>(std::move(data));
+    co_return co_await getLocalEndpointCommon<false>(std::move(data));
 }
 
 LocalEndpoint::ResFuture LocalEndpoint::getWithAuth(std::string name) {
     ARC_FRAME();
     LocalEndpointData data(name);
-    co_return co_await getLocalEndpointCommon</*WithAuth=*/true>(std::move(data));
+    co_return co_await getLocalEndpointCommon<true>(std::move(data));
 }
 
 LocalEndpoint::ResFuture LocalEndpoint::getWithAuth(std::string name, matjson::Value body) {
     ARC_FRAME();
     LocalEndpointData data(name, std::move(body));
-    co_return co_await getLocalEndpointCommon</*WithAuth=*/true>(std::move(data));
+    co_return co_await getLocalEndpointCommon<true>(std::move(data));
 }
 
 LocalEndpoint::ResFuture Builder::get() {
     LocalEndpointData data(std::move(*this));
-    return getLocalEndpointCommon</*WithAuth=*/false>(std::move(data));
+    return getLocalEndpointCommon<false>(std::move(data));
 }
 
 LocalEndpoint::ResFuture Builder::getWithAuth() {
     LocalEndpointData data(std::move(*this));
-    return getLocalEndpointCommon</*WithAuth=*/true>(std::move(data));
+    return getLocalEndpointCommon<true>(std::move(data));
 }
-
-// Verify
 
 Builder& Builder::verifySuccess(std::string_view id) {
     return this->verify([id = std::string(id)](matjson::Value const& res) -> Result<> {
@@ -473,9 +482,10 @@ Builder& Builder::verifySuccess(std::string_view id) {
         return Ok();
     });
 }
-Builder& Builder::verifySuccess() { return this->verifySuccess(this->m_name); }
 
-// Params
+Builder& Builder::verifySuccess() {
+    return this->verifySuccess(this->m_name);
+}
 
 static void AddParam(Builder* self, auto& params, std::string_view name, auto&& data) {
     if (!name.empty())
@@ -488,6 +498,7 @@ Builder& Builder::param(std::string_view name, std::string_view data) {
     AddParam(this, m_params, name, data);
     return *this;
 }
+
 Builder& Builder::nkparam(std::string_view name, std::string_view data) {
     AddParam(this, m_nkparams, name, data);
     return *this;
@@ -497,14 +508,16 @@ Builder& Builder::nkparam(std::string_view name, std::string_view data) {
 // Miscellaneous
 
 bool rl::hasRLDataCache() {
-    /*UserInfo*/ {
+    {
         auto cache = UserCache.blockingLock();
         if (!cache->empty()) return true;
     }
-    /*LocalEndpoint*/ {
+
+    {
         auto cache = LocalEndpointCache.blockingLock();
         if (!cache->empty()) return true;
     }
+
     return false;
 }
 
@@ -514,6 +527,7 @@ void rl::clearRLDataCache() {
         cache->clear();
         log::info("Cleared UserCache");
     });
+
     async::spawn([]() -> arc::Future<> {
         auto cache = co_await LocalEndpointCache.lock();
         cache->clear();
@@ -521,86 +535,59 @@ void rl::clearRLDataCache() {
     });
 }
 
-static constexpr std::string_view CacheFileName = "data_cache.json";
-
-#if 1
-static Result<matjson::Value> loadDataCacheRootFromFile() {
-    auto path = getDataCacheZipPath();
-    if (!std::filesystem::exists(path))
-        return Err("data cache does not exist");
-    Result<file::Unzip> zip = file::Unzip::create(path);
-    if (!zip)
-        return Err(fmt::format("failed to read from \"{}\": {}",
-                               utils::string::pathToString(path),
-                               zip.unwrapErr()));
-    auto rawCacheData = zip.unwrap().extract(CacheFileName);
-    if (!rawCacheData)
-        return Err(fmt::format("failed to read data cache from zip: {}",
-                               rawCacheData.unwrapErr()));
-    auto cacheData = std::move(rawCacheData).unwrap();
-    std::string_view existing(reinterpret_cast<char*>(cacheData.data()), cacheData.size());
-    GEODE_UNWRAP_INTO(matjson::Value root, matjson::parse(existing));
-    if (!root.isObject()) return Err("root is not an object!");
-    return Ok(std::move(root));
-}
-
-static void saveDataCacheRootToFile(matjson::Value const& root) {
-    auto path = getDataCacheZipPath();
-    std::filesystem::create_directories(path.parent_path());
-    Result<file::Zip> zip = file::Zip::create(path);
-    if (zip.isErr()) {
-        log::error("Failed to create data cache zip: {}", zip.unwrapErr());
-        return;
-    }
-    auto writeRes = zip.unwrap().add(CacheFileName, root.dump(0));
-    //auto writeRes = utils::file::writeStringSafe(path, root.dump(0));
-    if (writeRes.isOk())
-        log::info("Saved data cache to file: {}", utils::string::pathToString(path));
-    else
-        log::error("Failed to save data cache: {}", writeRes.unwrapErr());
-}
-#else
 static Result<matjson::Value> loadDataCacheRootFromFile() {
     auto path = getDataCachePath();
     std::filesystem::create_directories(path.parent_path());
-    auto existing = utils::file::readString(path);
-    if (!existing)
+
+    auto existing = utils::file::readString(path.string());
+    if (!existing) {
         return Err(fmt::format("failed to read from \"{}\": {}",
-                               utils::string::pathToString(path),
+                               path.string(),
                                existing.unwrapErr()));
+    }
+
     GEODE_UNWRAP_INTO(matjson::Value root, matjson::parse(existing.unwrap()));
-    if (!root.isObject()) return Err("root is not an object!");
+
+    if (!root.isObject()) {
+        return Err("root is not an object!");
+    }
+
     return Ok(std::move(root));
 }
 
 static void saveDataCacheRootToFile(matjson::Value const& root) {
     auto path = getDataCachePath();
     std::filesystem::create_directories(path.parent_path());
-    auto writeRes = utils::file::writeStringSafe(path, root.dump(0));
+
+    auto writeRes = utils::file::writeStringSafe(path.string(), root.dump(0));
+
     if (writeRes.isOk())
-        log::info("Saved data cache to file: {}", utils::string::pathToString(path));
+        log::info("Saved data cache to file: {}", path.string());
     else
         log::error("Failed to save data cache: {}", writeRes.unwrapErr());
 }
-#endif
 
 static arc::Future<> loadUserInfo(std::vector<matjson::Value> info) {
     std::vector<UserCacheEntry> entries;
     entries.reserve(info.size());
+
     for (auto const& val : info) {
         auto entry = val.as<UserCacheEntry>();
         if (entry.isErr()) continue;
         entries.emplace_back(std::move(entry).unwrap());
     }
-    /*Load the entries*/ {
+
+    {
         auto cache = co_await UserCache.lock();
         cache->reserve(entries.size());
+
         for (auto const& entry : entries) {
             const RLUserId accountId = entry->accountId;
             if (cache->contains(accountId)) continue;
             cache->emplace(accountId, entry);
         }
     }
+
     log::info("Loaded {} user info entries from file", entries.size());
     co_return;
 }
@@ -609,27 +596,33 @@ static std::vector<matjson::Value> saveUserInfo() {
     std::vector<matjson::Value> out;
     auto cache = UserCache.blockingLock();
     out.reserve(cache->size());
+
     for (auto const& [_, entry] : *cache) out.emplace_back(entry);
     cache->clear();
+
     return out;
 }
 
 static arc::Future<> loadLocalEndpoint(matjson::Value info) {
     std::vector<std::pair<std::string, RequestCacheEntry>> entries;
     entries.reserve(info.size());
+
     for (auto const& [endpoint, val] : info) {
         auto entry = val.as<RequestCacheEntry>();
         if (entry.isErr()) continue;
         entries.emplace_back(endpoint, std::move(entry).unwrap());
     }
-    /*Load the entries*/ {
+
+    {
         auto cache = co_await LocalEndpointCache.lock();
         cache->reserve(entries.size());
+
         for (auto& [endpoint, entry] : entries) {
             if (cache->contains(endpoint)) continue;
             cache->emplace(std::move(endpoint), std::move(entry));
         }
     }
+
     log::info("Loaded {} user info entries from file", entries.size());
     co_return;
 }
@@ -637,13 +630,16 @@ static arc::Future<> loadLocalEndpoint(matjson::Value info) {
 static matjson::Value saveLocalEndpoint() {
     matjson::Value out;
     auto cache = LocalEndpointCache.blockingLock();
+
     for (auto const& [endpoint, entry] : *cache) out[endpoint] = entry;
     cache->clear();
+
     return out;
 }
 
 void rl::RLData_init() {
     auto rootOrErr = loadDataCacheRootFromFile();
+
     if (rootOrErr.isErr()) {
         log::warn("Failed to load cache data: {}", rootOrErr.unwrapErr());
         return;
@@ -651,16 +647,19 @@ void rl::RLData_init() {
 
     matjson::Value root = std::move(rootOrErr).unwrap();
     log::info("Loading cached data");
-    //log::debug("{}", root.dump(0));
+
     if (root.contains("userInfo")) {
         auto& data = root["userInfo"];
+
         if (auto arr = data.asArray())
             async::spawn(loadUserInfo(std::move(arr.unwrap())));
         else
             log::warn("\"userInfo\" expected array, got {}", jsonValueTypeToString(data.type()));
     }
+
     if (root.contains("localEndpoint")) {
         auto& data = root["localEndpoint"];
+
         if (data.isObject())
             async::spawn(loadLocalEndpoint(std::move(data)));
         else
