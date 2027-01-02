@@ -180,7 +180,7 @@ class $modify(RLSupportLayer, SupportLayer) {
                 utils::file::PickMode::OpenFile, options
             );
 
-            auto failMessage = [&](gd::string message) {
+            auto failMessage = [&](std::string message) {
                 Loader::get()->queueInMainThread(
                     [weak, popupRef, msg = std::move(message)]() {
                         if (weak.lock())
@@ -202,8 +202,6 @@ class $modify(RLSupportLayer, SupportLayer) {
             }
 
             auto path = *maybePath;
-
-            // Исправлено: передаём Path напрямую.
             auto textRes = utils::file::readString(path);
 
             if (!textRes) {
@@ -221,10 +219,11 @@ class $modify(RLSupportLayer, SupportLayer) {
             geode::ByteVector keyBytes(key.begin(), key.end());
             web::MultipartForm form;
 
+            auto filename = path.filename();
             form.file(
                 "privateKey",
                 keyBytes,
-                path.filename().string(),
+                filename ? std::string(filename->string()) : "private_key.pem",
                 "application/octet-stream"
             );
 
