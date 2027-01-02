@@ -12,8 +12,14 @@ using namespace geode::prelude;
 
 class $modify(RLLInfoLayer, InfoLayer) {
     struct Fields {};
-    bool init(GJGameLevel* level, GJUserScore* score, GJLevelList* list) {
-        if (!InfoLayer::init(level, score, list))
+
+    bool init(
+        GJGameLevel* level,
+        GJUserScore* score,
+        GJLevelList* list,
+        GJEditorSoundConfig* config
+    ) {
+        if (!InfoLayer::init(level, score, list, config))
             return false;
 
         // Only create a report button if this level exists on the rated layout
@@ -22,12 +28,21 @@ class $modify(RLLInfoLayer, InfoLayer) {
             int levelId = level->m_levelID;
 
             Ref<RLLInfoLayer> layerRef = this;
-            auto url = fmt::format("{}/fetch?levelId={}", std::string(rl::BASE_API_URL), levelId);
+            auto url = fmt::format(
+                "{}/fetch?levelId={}",
+                std::string(rl::BASE_API_URL),
+                levelId
+            );
+
             auto req = web::WebRequest();
+
             async::spawn(req.get(url), [layerRef](web::WebResponse response) {
-                log::info("Received /fetch response for level ID: {}",
-                    layerRef && layerRef->m_level ? layerRef->m_level->m_levelID
-                                                  : 0);
+                log::info(
+                    "Received /fetch response for level ID: {}",
+                    layerRef && layerRef->m_level
+                        ? layerRef->m_level->m_levelID
+                        : 0
+                );
 
                 if (!layerRef) {
                     log::warn("InfoLayer destroyed before /fetch completed");
@@ -43,39 +58,57 @@ class $modify(RLLInfoLayer, InfoLayer) {
                     auto json = response.json().unwrap();
                     bool isRated = json["rated"].asBool().unwrapOrDefault();
 
-                    // report button create yes
                     auto reportButtonSpr = CircleButtonSprite::create(
-                        // @geode-ignore(unknown-resource)
                         CCSprite::createWithSpriteFrameName(
-                            "geode.loader/exclamation-red.png"),
+                            "geode.loader/exclamation-red.png"
+                        ),
                         CircleBaseColor::Blue,
-                        CircleBaseSize::Medium);
+                        CircleBaseSize::Medium
+                    );
 
                     auto reportButton = CCMenuItemSpriteExtra::create(
-                        reportButtonSpr, layerRef, menu_selector(RLLInfoLayer::onReportButton));
+                        reportButtonSpr,
+                        layerRef,
+                        menu_selector(RLLInfoLayer::onReportButton)
+                    );
 
                     reportButton->setID("rated-layouts-report-button"_spr);
+
                     auto vanillaReportButton =
                         layerRef->getChildByIDRecursive("report-button");
-                    CCPoint reportPos = vanillaReportButton->getPosition();
-                    auto mainMenu = layerRef->getChildByIDRecursive("main-menu");
 
-                    // show mod notes on level
+                    auto mainMenu =
+                        layerRef->getChildByIDRecursive("main-menu");
+
+                    CCPoint reportPos = vanillaReportButton
+                        ? vanillaReportButton->getPosition()
+                        : CCPointZero;
+
                     auto notesButtonSpr = CircleButtonSprite::create(
-                        // @geode-ignore(unknown-resource)
-                        CCSprite::createWithSpriteFrameName("geode.loader/message.png"),
+                        CCSprite::createWithSpriteFrameName(
+                            "geode.loader/message.png"
+                        ),
                         CircleBaseColor::Blue,
-                        CircleBaseSize::Medium);
+                        CircleBaseSize::Medium
+                    );
 
                     auto notesButton = CCMenuItemSpriteExtra::create(
-                        notesButtonSpr, layerRef, menu_selector(RLLInfoLayer::onNotesButton));
+                        notesButtonSpr,
+                        layerRef,
+                        menu_selector(RLLInfoLayer::onNotesButton)
+                    );
 
                     notesButton->setID("rated-layouts-notes-button"_spr);
-                    mainMenu->addChild(notesButton);
-                    notesButton->setPosition({reportPos.x,
-                        reportPos.y + 50});
 
-                    if (vanillaReportButton && isRated) {
+                    if (mainMenu) {
+                        mainMenu->addChild(notesButton);
+                        notesButton->setPosition({
+                            reportPos.x,
+                            reportPos.y + 50
+                        });
+                    }
+
+                    if (vanillaReportButton && isRated && mainMenu) {
                         mainMenu->addChild(reportButton);
                         reportButton->setPosition(reportPos);
                         vanillaReportButton->removeFromParentAndCleanup(true);
@@ -92,15 +125,16 @@ class $modify(RLLInfoLayer, InfoLayer) {
         }
 
         return true;
-    };
+    }
 
     void onReportButton(CCObject* sender) {
         if (GJAccountManager::sharedState()->m_accountID == 0) {
-            FLAlertLayer::create("Rated Layouts",
+            FLAlertLayer::create(
+                "Rated Layouts",
                 "You must be <cg>logged in</c> to access this "
                 "feature in <cl>Rated Layouts.</c>",
-                "OK")
-                ->show();
+                "OK"
+            )->show();
             return;
         }
 
@@ -108,8 +142,8 @@ class $modify(RLLInfoLayer, InfoLayer) {
             FLAlertLayer::create(
                 "Rated Layouts",
                 "This feature is not available on <cy>GDPS servers.</c>",
-                "OK")
-                ->show();
+                "OK"
+            )->show();
             return;
         }
 
@@ -120,11 +154,12 @@ class $modify(RLLInfoLayer, InfoLayer) {
 
     void onNotesButton(CCObject* sender) {
         if (GJAccountManager::sharedState()->m_accountID == 0) {
-            FLAlertLayer::create("Rated Layouts",
+            FLAlertLayer::create(
+                "Rated Layouts",
                 "You must be <cg>logged in</c> to access this "
                 "feature in <cl>Rated Layouts.</c>",
-                "OK")
-                ->show();
+                "OK"
+            )->show();
             return;
         }
 
@@ -132,8 +167,8 @@ class $modify(RLLInfoLayer, InfoLayer) {
             FLAlertLayer::create(
                 "Rated Layouts",
                 "This feature is not available on <cy>GDPS servers.</c>",
-                "OK")
-                ->show();
+                "OK"
+            )->show();
             return;
         }
 
