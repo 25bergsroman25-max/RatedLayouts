@@ -1,5 +1,5 @@
 #include "popup/RLDonationPopup.hpp"
-#include <argon/argon.hpp>
+#include <dankmeme.argon/argon.hpp>
 #include <Geode/Geode.hpp>
 #include <Geode/ui/NineSlice.hpp>
 #include "popup/RLBadgeRequestPopup.hpp"
