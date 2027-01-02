@@ -13,7 +13,9 @@ using namespace geode::prelude;
 using namespace rl;
 
 static std::filesystem::path spireCompletedLevelPath() {
-    return dirs::getModsSaveDir() / Mod::get()->getID() / "spire_completed_levels.json";
+    return std::filesystem::path(
+        (dirs::getModsSaveDir() / Mod::get()->getID() / "spire_completed_levels.json").string()
+    );
 }
 
 static std::unordered_set<int> getSpireCompletedLevelSet() {
@@ -24,7 +26,7 @@ static std::unordered_set<int> getSpireCompletedLevelSet() {
         return out;
     }
 
-    auto existing = utils::file::readString(utils::string::pathToString(path));
+    auto existing = utils::file::readString(path.string());
     if (!existing) {
         return out;
     }
@@ -59,7 +61,7 @@ static void saveSpireCompletedLevelSet(std::unordered_set<int> const& set) {
     }
 
     auto jsonString = root.dump();
-    auto writeRes = utils::file::writeString(utils::string::pathToString(path), jsonString);
+    auto writeRes = utils::file::writeString(path.string(), jsonString);
     if (!writeRes) {
         log::warn("Failed to write spire completed levels to {}", path.string());
     }
