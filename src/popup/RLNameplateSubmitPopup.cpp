@@ -379,13 +379,9 @@ void RLNameplateSubmitPopup::onSubmit(CCObject* sender) {
     }
 
     auto const& bytes = binaryResult.unwrap();
-ByteSpan imageBytes(bytes.data(), bytes.size());
+    ByteSpan imageBytes(bytes.data(), bytes.size());
 
-    auto res = form.file("banner", imageBytes, "image/png");
-    if (!res) {
-        popupRef->showFailMessage("Failed to attach file");
-        return;
-    }
+    form.file("banner", imageBytes, "image/png");
 
     req.bodyMultipart(std::move(form));
 
