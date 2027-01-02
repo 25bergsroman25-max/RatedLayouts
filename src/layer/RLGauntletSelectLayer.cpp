@@ -1,3 +1,4 @@
+
 #include "layer/RLGauntletSelectLayer.hpp"
 #include "RLConstants.hpp"
 
@@ -9,7 +10,9 @@
 #include <unordered_set>
 
 static std::filesystem::path gauntletCompletedPath() {
-    return dirs::getModsSaveDir() / Mod::get()->getID() / "gauntlet_completed.json";
+    return std::filesystem::path(
+        (dirs::getModsSaveDir() / Mod::get()->getID() / "gauntlet_completed.json").string()
+    );
 }
 
 static std::unordered_set<int> getCompletedGauntletsSet() {
@@ -19,7 +22,7 @@ static std::unordered_set<int> getCompletedGauntletsSet() {
         return out;
     }
 
-    auto existing = utils::file::readString(utils::string::pathToString(path));
+    auto existing = utils::file::readString(path.string());
     if (!existing) {
         return out;
     }
@@ -50,7 +53,7 @@ static matjson::Value loadGauntletCompletedJson() {
         return matjson::Value::object();
     }
 
-    auto existing = utils::file::readString(utils::string::pathToString(path));
+    auto existing = utils::file::readString(path.string());
     if (!existing) {
         return matjson::Value::object();
     }
