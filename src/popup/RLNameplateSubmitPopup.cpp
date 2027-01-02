@@ -58,7 +58,7 @@ arc::Future<void> RLNameplateSubmitPopup::pickAndLoadPng() {
         co_return;
     }
 
-    auto binaryResult = geode::utils::file::readBinary(path);
+    auto binaryResult = geode::utils::file::readBinary(path.string());
     if (!binaryResult) {
         notify("Failed to read file");
         co_return;
@@ -372,7 +372,7 @@ void RLNameplateSubmitPopup::onSubmit(CCObject* sender) {
     form.param("argonToken", token);
     form.param("price", numToString(price));
 
-    auto binaryResult = geode::utils::file::readBinary(m_pickedPath);
+    auto binaryResult = geode::utils::file::readBinary(m_pickedPath.string());
     if (!binaryResult) {
         popupRef->showFailMessage("Failed to read image file");
         return;
