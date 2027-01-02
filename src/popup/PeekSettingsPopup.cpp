@@ -4,8 +4,7 @@
 #include <Geode/ui/ScrollLayer.hpp>
 #include <Geode/utils/Keyboard.hpp>
 //#include <asp/collections/SmallVec.hpp>
-#include <alphalaneous.alphas-ui-pack/include/Utils.hpp>
-#include <alphalaneous.alphas-ui-pack/include/nodes/RenderNode.hpp>
+#include <alphalaneous.alphas-ui-pack/include/API.hpp>
 #include "utils/CachedSettings.hpp"
 #include "utils/ConstexprMap.hpp"
 #include "utils/Listeners.hpp"
