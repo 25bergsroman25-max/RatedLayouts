@@ -29,7 +29,6 @@ bool RLQueueLevelPopup::init() {
     // level id input
     m_levelIDInput = TextInput::create(180.f, "Provide Level ID", "bigFont.fnt");
     m_levelIDInput->setCommonFilter(CommonFilter::Name);
-    m_levelIDInput->setTextAlign(TextInputAlign::Left);
     m_levelIDInput->setLabel("Level ID");
     m_mainLayer->addChildAtPosition(m_levelIDInput, Anchor::Center, {-25.f, 55.f}, false);
 
