@@ -11,11 +11,6 @@
 # undef MY_MOD_ID
 # define HAS_BADGIFIED 1
 #endif
-#if __has_include(<alphalaneous.badgify/include/Badgify.hpp>)
-# include <alphalaneous.badgify/include/Badgify.hpp>
-# undef MY_MOD_ID
-# define HAS_BADGIFY 1
-#endif
 
 using namespace geode::prelude;
 using namespace rl;
@@ -30,18 +25,9 @@ struct BadgifiedAPI {
     static constexpr auto& registerBadge = dasshu::badgified::registerBadge;
 };
 #endif
-#if HAS_BADGIFY
-struct BadgifyAPI {
-    static constexpr std::string_view id = "alphalaneous.badgify";
-    using Badge = alpha::badgify::Badge;
-    using Location = alpha::badgify::Location;
-    static constexpr auto& showBadge = alpha::badgify::showBadge;
-    static constexpr auto& registerBadge = alpha::badgify::registerBadge;
-};
-#endif
-}  // namespace
+}
 
-#if HAS_BADGIFY || HAS_BADGIFIED
+#if HAS_BADGIFIED
 template <class API>
 static void isUserInBadge(RLBadgeKind K, typename API::Badge badge) {
     const RLUserId accountId = badge.user->m_accountID;
@@ -52,7 +38,7 @@ static void isUserInBadge(RLBadgeKind K, typename API::Badge badge) {
             return;
         }
         if (!rl::doesUserHaveBadge(K, info.unwrap())) return;
-        // Show badge
+
         Loader::get()->queueInMainThread([K, badge = std::move(badge)]() {
             const char* spriteName = getBadgeInfo(K)->sprite;
             API::showBadge(badge, CCSprite::createWithSpriteFrameName(spriteName));
@@ -70,9 +56,8 @@ static void userBadgePopup(RLBadgeKind K, typename API::Badge badge) {
             return;
         }
         if (!rl::doesUserHaveBadge(K, info.unwrap())) return;
-        // Show badge
+
         Loader::get()->queueInMainThread([K, badge = std::move(badge)]() {
-            // TODO: Add bigSprite
             auto [spriteName, isCustom] = getBadgeInfo(K)->getBigSprite();
             if (isCustom) {
                 auto* sprite = CCSprite::createWithSpriteFrameName(spriteName);
@@ -82,13 +67,6 @@ static void userBadgePopup(RLBadgeKind K, typename API::Badge badge) {
                 auto* sprite = CCSpriteGrayscale::createWithSpriteFrameName(spriteName);
                 sprite->setScale(1.2);
                 CCSize spriteSize = sprite->getContentSize();
-
-                //auto* cross = CCSprite::createWithSpriteFrameName("RL_cross_no_box.png"_spr);
-                //cross->setScale((spriteSize.height / cross->getContentHeight()) * 0.9f);
-                //cross->setAnchorPoint({0.5f, 0.5f});
-                //cross->setPosition(spriteSize / 2);
-                //cross->setZOrder(sprite->getZOrder() + 1);
-                //sprite->addChild(cross);
 
                 CCLabelBMFont* lbl = CCLabelBMFont::create("Temp", "gjFont14.fnt");
                 lbl->setAnchorPoint({0.5f, 0.5f});
@@ -114,12 +92,14 @@ static void badgeCallback(const typename API::Badge& badge) {
         userBadgePopup<API>(K, badge);
 }
 
-static constexpr std::string_view kBigBadgeMessage = "If you have the original icon for this badge, let us know.";
+static constexpr std::string_view kBigBadgeMessage =
+    "If you have the original icon for this badge, let us know.";
 
 template <class API, RLBadgeKind K>
 RL_NO_INLINE static void registerRLBadge() {
     constexpr const RLBadgeInfo* info = rl::getBadgeInfo(K);
     static_assert(info && info->isValid(), "Invalid badge type!");
+
     if (!info->isDefaultBigSprite())
         API::registerBadge(info->id, info->title, info->desc, &badgeCallback<API, K>);
     else {
@@ -128,7 +108,6 @@ RL_NO_INLINE static void registerRLBadge() {
     }
 }
 
-// TODO: Add larger, high quality versions of each badge.
 template <class API>
 static void initRLBadges() {
     registerRLBadge<API, RLBadgeKind::Owner>();
@@ -141,29 +120,20 @@ static void initRLBadges() {
     registerRLBadge<API, RLBadgeKind::LeaderboardMod>();
     registerRLBadge<API, RLBadgeKind::Supporter>();
     registerRLBadge<API, RLBadgeKind::Booster>();
+
     log::info("Set up badges with {}!", API::id);
     CachedSettings::get()->isBadgeAPILoaded = true;
 }
-#endif  // HAS_BADGIFY || HAS_BADGIFIED
+#endif
 
 bool rl::Badges_init() {
 #if HAS_BADGIFIED
     if (CachedSettings::mods()->badgified) {
-        // Should be loaded, buuuut just in case...
         dasshu::badgified::waitForBadgified(&initRLBadges<BadgifiedAPI>);
         return true;
     }
 #endif
-    // Badgified not installed or unavailable
-    log::info("dasshu.badgified not installed, trying badgify...");
-#if HAS_BADGIFY
-    if (CachedSettings::mods()->badgify) {
-        // Should be loaded, buuuut just in case...
-        alpha::badgify::waitForBadgify(&initRLBadges<BadgifyAPI>);
-        return true;
-    }
-#endif
-    // Badgify not installed or unavailable
-    log::warn("alphalaneous.badgify not installed, using defaults");
+
+    log::warn("Badgified not installed or unavailable, using defaults");
     return false;
 }
