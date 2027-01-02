@@ -4,7 +4,7 @@
 #include <Geode/modify/GameLevelManager.hpp>
 #include <Geode/modify/LevelInfoLayer.hpp>
 #include <Geode/utils/async.hpp>
-#include <argon/argon.hpp>
+#include <dankmeme.argon/argon.hpp>
 #include <cmath>
 
 #include "RLAchievements.hpp"
